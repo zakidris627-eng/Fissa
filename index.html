@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <!--
+    فيسع | FISSA — نسخة المتصفح (Flutter Web).
+    هذا الملف يُستعمل في index.html فقط؛ شاشة التحميل أدناه تختفي تلقائياً عند أول إطار من Flutter.
+    ملاحظة: لا تضع أي مفاتيح هنا — المفتاح العام يُحقن وقت البناء عبر --dart-define أو من إعدادات التطبيق.
+  -->
+  <base href="/">
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="فيسع | FISSA — تطبيق توصيل جزائري من بريكة: اطلب من أي نقطة على الخريطة، تابع السائق لحظة بلحظة، واستلم عند بابك.">
+  <meta name="theme-color" content="#0F1115">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <!-- تثبيت على شاشة iPhone الرئيسية (PWA / Add to Home Screen) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="FISSA">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/Icon-192.png">
+  <title>فيسع | FISSA — توصيل أسرع</title>
+
+  <!-- رجوع تأكيد البريد / الاستعادة من Supabase (access_token أو code في الـhash أو الـquery):
+       نخزّنوا الرابط كامل في sessionStorage وننقّيو شريط العنوان *قبل* ما يقوم Flutter،
+       باش ما يفسدش التوجيه، ثم يقراه التطبيق بعد الإقلاع ويعالج الجلسة. -->
+  <script>
+    (function () {
+      try {
+        var h = window.location.hash || '';
+        var s = window.location.search || '';
+        var re = /(access_token|refresh_token|error_code|error_description|code)=/;
+        if (re.test(h + '&' + s)) {
+          sessionStorage.setItem('fissa.web.authCallback', window.location.href);
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      } catch (e) { /* بلا تخزين جلسة: نكملوا عادي */ }
+    })();
+  </script>
+
+  <style>
+    :root { --ink:#0F1115; --ink2:#15181F; --line:#262C37; --amber:#F59E0B; --muted:#9AA3AE; --text:#FFFFFF; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    /* أبعاد كاملة على iOS (Safari العادي ووضع standalone):
+       - html/body بعرض 100% وارتفاع 100dvh (مع fallback 100% للمتصفحات القديمة).
+       - السكربت تحت يضبط --fissa-app-height من visualViewport.innerHeight باش ما يجيش
+         التطبيق بنص شاشة كي يتبدّل ارتفاع شريط الأدوات أو بعد الدوران. */
+    html {
+      margin: 0; padding: 0; width: 100%;
+      height: 100%; height: 100dvh; min-height: 100dvh;
+      background: var(--ink); color: var(--text);
+      -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    }
+    body {
+      margin: 0; padding: 0; width: 100%;
+      height: 100%; height: 100dvh; min-height: 100dvh;
+      height: var(--fissa-app-height, 100dvh); min-height: var(--fissa-app-height, 100dvh);
+      background: var(--ink); color: var(--text);
+      font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+      overflow: hidden; overscroll-behavior: none;
+    }
+    @supports (-webkit-touch-callout: none) {
+      /* iOS: -webkit-fill-available يغطّي الشاشة كاملة حتى قبل ما يشتغل السكربت. */
+      html, body { height: 100%; min-height: -webkit-fill-available; }
+      body { height: var(--fissa-app-height, -webkit-fill-available); min-height: var(--fissa-app-height, -webkit-fill-available); }
+    }
+    #fissa-loader {
+      position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+      background: radial-gradient(60% 48% at 50% 42%, rgba(245,158,11,.12), rgba(15,17,21,0) 70%), var(--ink);
+      transition: opacity .45s ease, visibility .45s ease;
+    }
+    #fissa-loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
+    .tile {
+      width: 112px; height: 112px; border-radius: 32px; background: var(--ink2);
+      border: 1.6px solid rgba(245,158,11,.55);
+      box-shadow: 0 0 44px rgba(245,158,11,.16), 0 18px 40px rgba(0,0,0,.45);
+      display: flex; align-items: center; justify-content: center;
+      animation: tileIn .7s cubic-bezier(.2,.9,.25,1) both;
+    }
+    .tile svg { width: 70px; height: 70px; display: block; position: relative; z-index: 1; filter: drop-shadow(0 4px 14px rgba(245,158,11,.35)); }
+
+    /* ===== Liquid Glass (نفس وصفة المرجع: .glass + ::before + انكسار SVG) ===== */
+    .glass {
+      position: relative;
+      border-radius: 40px;
+      color: #fff;
+      background: rgb(255 255 255 / 0.10);
+      -webkit-backdrop-filter: blur(6px) saturate(160%);
+      backdrop-filter: blur(6px) saturate(160%);
+      box-shadow:
+        inset 0 1px 1px rgb(255 255 255 / 0.35),
+        inset 0 -1px 1px rgb(255 255 255 / 0.15),
+        0 10px 30px rgb(0 0 0 / 0.35);
+      overflow: hidden;
+    }
+    .glass::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(120% 70% at 25% 0%, rgb(255 255 255 / 0.35), transparent 55%);
+      pointer-events: none;
+    }
+    /* البلاطة تحافظ على هوية فيسع (حافة كهرمانية + توهّج) فوق وصفة الزجاج. */
+    .tile.glass {
+      z-index: 1;
+      border-radius: 32px;
+      background: rgb(255 255 255 / 0.08);
+      border: 1.6px solid rgba(245,158,11,.55);
+      box-shadow:
+        inset 0 1px 1px rgb(255 255 255 / 0.35),
+        inset 0 -1px 1px rgb(255 255 255 / 0.15),
+        0 0 44px rgba(245,158,11,.16),
+        0 18px 40px rgba(0,0,0,.45);
+    }
+    /* الانكسار الفعلي (feDisplacementMap) — يُفعَّل بالـJS فقط إذا المتصفح يدعمه. */
+    .glass--refract {
+      -webkit-backdrop-filter: blur(6px) saturate(160%);
+      backdrop-filter: url(#lg-refract) blur(6px) saturate(160%);
+    }
+    .tile-wrap { position: relative; width: 112px; height: 112px; display: grid; place-items: center; }
+    .tile-wrap .orb {
+      position: absolute; border-radius: 50%; filter: blur(9px); pointer-events: none;
+      z-index: 0; opacity: .62; animation: orbFloat 5.5s ease-in-out infinite alternate;
+    }
+    .orb-a { width: 76px; height: 76px; background: #F59E0B; top: -14px; right: -16px; }
+    .orb-b { width: 64px; height: 64px; background: #38BDF8; bottom: -14px; left: -16px; animation-delay: -1.8s; }
+    .orb-c { width: 42px; height: 42px; background: #A78BFA; bottom: 8px; right: -8px; animation-delay: -3.4s; }
+    .lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+    .brand { font-size: 25px; font-weight: 700; letter-spacing: .3px; }
+    .brand span { color: var(--amber); }
+    .tag { color: var(--muted); font-size: 13px; margin-top: -10px; }
+    .bar { width: 132px; height: 4px; border-radius: 999px; background: #1E232C; overflow: hidden; margin-top: 6px; }
+    .bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--amber); animation: slide 1.15s ease-in-out infinite alternate; }
+    .note { color: #6B7280; font-size: 12px; margin-top: 4px; }
+    noscript { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: var(--ink); line-height: 1.9; }
+    @keyframes tileIn { from { opacity: 0; transform: scale(.88) translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes slide { from { transform: translateX(40%); } to { transform: translateX(-180%); } }
+    @keyframes orbFloat { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(4px, -5px, 0) scale(1.08); } }
+    @media (prefers-reduced-motion: reduce) {
+      .tile { animation: none; }
+      .bar i { animation: none; width: 100%; }
+      .tile-wrap .orb { animation: none; }
+      /* بلا انكسار متحرك: نرجعوا للزجاج العادي (تمويه + تشبّع). */
+      .glass--refract {
+        -webkit-backdrop-filter: blur(6px) saturate(160%);
+        backdrop-filter: blur(6px) saturate(160%);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="fissa-loader" role="status" aria-live="polite">
+    <div class="tile-wrap" aria-hidden="true">
+      <span class="orb orb-a"></span>
+      <span class="orb orb-b"></span>
+      <span class="orb orb-c"></span>
+      <div class="tile glass" data-glass-refract>
+        <svg viewBox="0 0 48 64" xmlns="http://www.w3.org/2000/svg"><polygon points="29,2 6,36 21,36 15,62 42,24 26,24" fill="#F59E0B"/></svg>
+      </div>
+    </div>
+    <div class="brand">فيسع <span>|</span> FISSA</div>
+    <div class="tag">توصيل أسرع — بريكة</div>
+    <div class="bar" aria-hidden="true"><i></i></div>
+    <div class="note">راه يتحمّل تطبيق الويب…</div>
+  </div>
+  <noscript>جافاسكريبت لازم تكون مفعّلة باش يخدم تطبيق فيسع في المتصفح.</noscript>
+
+  <!-- فلتر انكسار الزجاج: feImage (خريطة إزاحة مولّدة بالـJS) + feDisplacementMap.
+       الحافة R/G تحرّك البكسلات، فتظهر خلفية الزجاج منكسرة قرب الحواف. -->
+  <svg class="lg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <filter id="lg-refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage id="lg-map" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/>
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="16" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <script>
+    // ===== Liquid Glass: خريطة إزاحة (SDF لمستطيل مدوّر) + تفعيل الانكسار =====
+    // ملاحظة: نستعمل `function` عادية (لا Function/إيفال) باش تبقى متوافقة مع CSP.
+    (function () {
+      var filter = document.getElementById('lg-refract');
+      var mapEl = document.getElementById('lg-map');
+      if (!filter || !mapEl || !mapEl.setAttribute) return;
+      var dispEl = filter.querySelector('feDisplacementMap');
+      var targets = Array.prototype.slice.call(document.querySelectorAll('[data-glass-refract]'));
+      if (!dispEl || !targets.length) return;
+
+      // خريطة إزاحة بأبعاد w×h: R/G تخزّنان اتجاه الانكسار على الحافة (0.5 = بلا إزاحة).
+      // r = نصف قطر الزوايا، bezel = عرض حزام الانكسار من الحافة للداخل.
+      function makeDisplacementMap(w, h, r, bezel) {
+        w = Math.max(2, Math.round(w));
+        h = Math.max(2, Math.round(h));
+        var c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        var ctx = c.getContext && c.getContext('2d');
+        if (!ctx) return null;
+        var img = ctx.createImageData(w, h);
+        var d = img.data;
+        var hw = w / 2, hh = h / 2;
+        r = Math.max(0, Math.min(r || 0, Math.min(hw, hh)));
+        bezel = Math.max(1, Math.min(bezel || Math.min(w, h) * 0.16, Math.min(hw, hh)));
+        var ix = hw - r, iy = hh - r; // نصف امتدادا المستطيل الداخلي (قبل تدوير الزوايا)
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            var px = x + 0.5 - hw, py = y + 0.5 - hh;
+            var sx = px < 0 ? -1 : 1, sy = py < 0 ? -1 : 1;
+            var qx = Math.abs(px) - ix, qy = Math.abs(py) - iy;
+            var ax = Math.max(qx, 0), ay = Math.max(qy, 0);
+            // مربع المسافة للإحداثيات الأقرب على المستطيل الداخلي
+            var ex2 = ax * ax + ay * ay;
+            var ex = Math.sqrt(ex2);
+            // المسافة الموقّعة للداخل: > 0 داخل الشكل، 0 على الحافة
+            var inside = r - ex - Math.min(Math.max(qx, qy), 0);
+            var dx = 0, dy = 0;
+            if (inside > 0 && inside < bezel) {
+              var nx = 0, ny = 0;
+              if (ex2 > 0) { nx = sx * ax / ex; ny = sy * ay / ex; }
+              else if (qx >= qy) { nx = sx; }
+              else { ny = sy; }
+              // قوة الانكسار: أقصى ما تكون على الحافة وتتلاشى للداخل (منحنى ناعم).
+              var t = inside / bezel;
+              var f = Math.pow(1 - t, 1.7);
+              // إزاحة نحو الداخل (العدسة تجرّ الخلفية من الداخل نحو الحافة).
+              dx = -nx * f;
+              dy = -ny * f;
+            }
+            var o = (y * w + x) * 4;
+            d[o] = 128 + dx * 127;
+            d[o + 1] = 128 + dy * 127;
+            d[o + 2] = 128;
+            d[o + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return c.toDataURL('image/png');
+      }
+
+      var ua = navigator.userAgent || '';
+      var isChromium = /(Chrome|Chromium|Edg|OPR)\//.test(ua) && !/Version\//.test(ua);
+      var supportsUrl = false;
+      try {
+        supportsUrl = !!(window.CSS && CSS.supports &&
+          (CSS.supports('backdrop-filter', 'url(#lg-refract) blur(6px)') ||
+           CSS.supports('-webkit-backdrop-filter', 'url(#lg-refract) blur(6px)')));
+      } catch (e) { supportsUrl = false; }
+      var canRefract = isChromium && supportsUrl;
+      var mqReduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+      function radiusOf(el) {
+        try { return parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; } catch (e) { return 0; }
+      }
+      function apply(el, w, h) {
+        if (!canRefract || (mqReduced && mqReduced.matches)) { el.classList.remove('glass--refract'); return; }
+        try {
+          var r = radiusOf(el);
+          var bezel = Math.max(10, Math.min(w, h) * 0.18);
+          var url = makeDisplacementMap(w, h, r, bezel);
+          if (!url) { el.classList.remove('glass--refract'); return; }
+          mapEl.setAttribute('href', url);
+          // قوة الانكسار ضمن نطاق 12–24 (تتناسب مع حجم العنصر).
+          var scale = Math.max(12, Math.min(24, Math.round(Math.min(w, h) * 0.14)));
+          dispEl.setAttribute('scale', String(scale));
+          el.classList.add('glass--refract');
+        } catch (e) {
+          // أي فشل (Canvas/SVG) → نرجعوا للزجاج العادي (.glass) بلا ما نكّسروا شي.
+          el.classList.remove('glass--refract');
+        }
+      }
+
+      var ro = null;
+      if (window.ResizeObserver) {
+        ro = new ResizeObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            var en = entries[i];
+            var el = en.target;
+            var box = en.contentRect;
+            var w = Math.max(2, Math.round(box.width)), h = Math.max(2, Math.round(box.height));
+            if (el.__lgW === w && el.__lgH === h) continue;
+            el.__lgW = w; el.__lgH = h;
+            apply(el, w, h);
+          }
+        });
+      }
+
+      function refresh() {
+        for (var i = 0; i < targets.length; i++) {
+          var el = targets[i];
+          var rect = el.getBoundingClientRect();
+          var w = Math.max(2, Math.round(rect.width)), h = Math.max(2, Math.round(rect.height));
+          if (ro) ro.observe(el);
+          apply(el, w, h);
+        }
+      }
+      refresh();
+      if (mqReduced) {
+        var onChange = function () { refresh(); };
+        if (mqReduced.addEventListener) mqReduced.addEventListener('change', onChange);
+        else if (mqReduced.addListener) mqReduced.addListener(onChange);
+      }
+      // احتياط: بعض المتصفحات ما تعطي الأبعاد النهائية إلا بعد أول إطار.
+      window.addEventListener('load', refresh);
+    })();
+  </script>
+
+  <script>
+    (function () {
+      var loader = document.getElementById('fissa-loader');
+      var hidden = false;
+      function hide() {
+        if (hidden || !loader) return;
+        hidden = true;
+        loader.classList.add('done');
+        setTimeout(function () { if (loader && loader.parentNode) loader.parentNode.removeChild(loader); }, 600);
+      }
+      // أول إطار حقيقي من Flutter (CanvasKit/HTML) → نخفي شاشة التحميل.
+      window.addEventListener('flutter-first-frame', hide);
+      // شبكة أمان: إذا تأخّر أول إطار بزاف ما نخليوش شاشة التحميل تحجب التطبيق.
+      setTimeout(hide, 25000);
+    })();
+  </script>
+  <script>
+    // ===== إصلاح «نصف الشاشة» على iOS Safari وفي وضع Add to Home Screen =====
+    // 1) نضبط ارتفاع التطبيق من visualViewport (الارتفاع الظاهر فعلاً) أو innerHeight.
+    // 2) نرسل حدث resize بعد كل تغيير (دوران، ظهور/اختفاء شريط الأدوات، رجوع من الخلفية)
+    //    باش Flutter يعاود يحسب أبعاد اللوحة.
+    // 3) ما كاينش أي redirect وما كاينش Service Worker جديد هنا.
+    (function () {
+      var root = document.documentElement;
+      var last = -1;
+      var inDispatch = false;
+      // يقيس الارتفاع الظاهر فعلاً؛ يرجع true إذا تبدّل.
+      function measure() {
+        var vv = window.visualViewport;
+        var h = Math.round((vv && vv.height) ? vv.height : window.innerHeight);
+        // في Safari العادي (بلا standalone) شريط الأدوات يبدّل الارتفاع؛ ناخدوا الأكبر
+        // بين القياس الحالي وinnerHeight باش ما يصغّرش التطبيق بلا سبب.
+        if (!window.navigator.standalone) h = Math.max(h, Math.round(window.innerHeight || 0));
+        if (!h || h < 120) return false;
+        if (h === last) return false;
+        last = h;
+        root.style.setProperty('--fissa-app-height', h + 'px');
+        return true;
+      }
+      // قياس + إبلاغ Flutter (بلا حلقة: الحدث اللي نرسلوه ما يعاودش يرسل).
+      function apply(force) {
+        try {
+          var changed = measure();
+          if ((changed || force) && !inDispatch) {
+            inDispatch = true;
+            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+            inDispatch = false;
+          }
+          if (root.scrollLeft) root.scrollLeft = 0;
+        } catch (e) { /* نخلّيوا 100dvh هو الافتراضي */ }
+      }
+      function later() { setTimeout(function () { apply(false); }, 60); setTimeout(function () { apply(false); }, 250); setTimeout(function () { apply(false); }, 600); }
+      apply(true);
+      window.addEventListener('load', function () { apply(true); });
+      window.addEventListener('pageshow', function () { apply(true); });
+      window.addEventListener('orientationchange', later);
+      window.addEventListener('resize', function () { if (!inDispatch) apply(false); }, { passive: true });
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) later(); });
+      if (window.visualViewport && window.visualViewport.addEventListener) {
+        window.visualViewport.addEventListener('resize', function () { if (!inDispatch) apply(false); }, { passive: true });
+        window.visualViewport.addEventListener('scroll', function () { if (!inDispatch) apply(false); }, { passive: true });
+      }
+      // iOS standalone: كي يتبدّل وضع العرض (browser/standalone) نعاودوا الضبط.
+      try {
+        var mq = window.matchMedia ? window.matchMedia('(display-mode: standalone)') : null;
+        if (mq && mq.addEventListener) mq.addEventListener('change', function () { apply(true); });
+      } catch (e) {}
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
